@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 
 export default function Page() {
-  const supabase = createBrowserSupabase();
+  // İstemci derleme sırasında değil, yalnızca tarayıcıda oluşturulur (ortam değişkeni yoksa derleme kırılmasın)
+  const sb = () => createBrowserSupabase();
   const router = useRouter();
   const [factorId, setFactorId] = useState<string | null>(null);
   const [qr, setQr] = useState<string | null>(null);
@@ -15,13 +16,13 @@ export default function Page() {
 
   useEffect(() => {
     (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user } } = await sb().auth.getUser();
       if (!user) { router.replace('/yonetim/giris'); return; }
-      const { data } = await supabase.auth.mfa.listFactors();
+      const { data } = await sb().auth.mfa.listFactors();
       const verified = data?.totp?.find((f) => f.status === 'verified');
       if (verified) { setFactorId(verified.id); return; }
-      for (const f of data?.all ?? []) if (f.status === 'unverified') await supabase.auth.mfa.unenroll({ factorId: f.id });
-      const { data: en, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Piyasa Yönetim' });
+      for (const f of data?.all ?? []) if (f.status === 'unverified') await sb().auth.mfa.unenroll({ factorId: f.id });
+      const { data: en, error } = await sb().auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Piyasa Yönetim' });
       if (error || !en) { setErr('Kurulum başlatılamadı.'); return; }
       setFactorId(en.id); setQr(en.totp.qr_code); setSecret(en.totp.secret);
     })();
@@ -31,9 +32,9 @@ export default function Page() {
   async function verify(e: React.FormEvent) {
     e.preventDefault(); if (!factorId) return;
     setBusy(true); setErr(null);
-    const { data: ch, error: e1 } = await supabase.auth.mfa.challenge({ factorId });
+    const { data: ch, error: e1 } = await sb().auth.mfa.challenge({ factorId });
     if (e1 || !ch) { setErr('Doğrulama başlatılamadı.'); setBusy(false); return; }
-    const { error: e2 } = await supabase.auth.mfa.verify({ factorId, challengeId: ch.id, code: code.trim() });
+    const { error: e2 } = await sb().auth.mfa.verify({ factorId, challengeId: ch.id, code: code.trim() });
     if (e2) { setErr('Kod hatalı ya da süresi dolmuş.'); setBusy(false); return; }
     router.replace('/yonetim'); router.refresh();
   }
